@@ -1,0 +1,95 @@
+                                                                                   
+from pathlib import Path
+import hashlib
+import json
+import pandas as pd
+from sklearn.model_selection import train_test_split
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / 'data/processed/collisions.parquet'
+OUT = ROOT / 'data/processed/splits'
+AUDIT = ROOT / 'results/tables/split'
+FEATURES = ['C_MNTH', 'C_WDAY', 'C_HOUR', 'C_VEHS', 'C_CONF',
+            'C_RCFG', 'C_WTHR', 'C_RSUR', 'C_RALN', 'C_TRAF']
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    AUDIT.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+    df = pd.read_parquet(SOURCE)
+    assert df['C_CASE'].is_unique and df['C_CASE'].ne('').all()
+    assert df['fatal'].notna().all() and set(df['fatal'].unique()) == {0, 1}
+    assert df['C_YEAR'].nunique() == 1
+    assert all(pd.api.types.is_string_dtype(df[c]) for c in FEATURES)
+    contract = {
+        'target': 'fatal', 'identifier': 'C_CASE', 'features': FEATURES,
+        'categorical_features': FEATURES,
+        'excluded_fields': {'C_CASE': 'identifier; never a predictor',
+                            'C_SEV': 'source of outcome; target leakage',
+                            'C_YEAR': 'constant year',
+                            'fatal': 'target; never a predictor',
+                            'P_ISEV': 'person injury outcome; target leakage'},
+        'preprocessing': 'Preserve codes. Fit encoding, imputation, rare-category pooling and feature selection only within training folds. Treat codes as categories in baseline.',
+        'evaluation': 'Tune models and thresholds using training validation only. Evaluate test set once after fixing pipeline.',
+        'target_verification': 'Inherited mapping: C_SEV 1 -> fatal 1; 2 -> fatal 0. Official dictionary confirmation still pending; see collision build/build metadata.json.',
+    }
+    train, test = train_test_split(df, test_size=.2, stratify=df['fatal'],
+                                   random_state=42)
+    train = train.sort_values('C_CASE').reset_index(drop=True)
+    test = test.sort_values('C_CASE').reset_index(drop=True)
+    assert not set(train['C_CASE']) & set(test['C_CASE'])
+    assert set(train['C_CASE']) | set(test['C_CASE']) == set(df['C_CASE'])
+                                                                              
+    model_columns = ['C_CASE'] + FEATURES + ['fatal']
+    summary = []
+    for name, part in [('train', train), ('test', test)]:
+        path = OUT / f'{name}.parquet'
+        expected = part[model_columns]
+        if path.exists():
+                                                               
+            pd.testing.assert_frame_equal(pd.read_parquet(path), expected)
+        else:
+            expected.to_parquet(path, index=False)
+        pd.testing.assert_frame_equal(pd.read_parquet(path), expected)
+        part[['C_CASE']].to_csv(OUT / f'{name} case ids.csv', index=False)
+        summary.append({'split': name, 'collisions': len(part),
+                        'fatal_collisions': int(part['fatal'].sum()),
+                        'nonfatal_injury_collisions': int(part['fatal'].eq(0).sum()),
+                        'fatal_share_percent': float(part['fatal'].mean()*100)})
+                                                                   
+    repeat_train, repeat_test = train_test_split(
+        df, test_size=.2, stratify=df['fatal'], random_state=42)
+    assert set(repeat_train['C_CASE']) == set(train['C_CASE'])
+    assert set(repeat_test['C_CASE']) == set(test['C_CASE'])
+    assert hashlib.sha256(SOURCE.read_bytes()).hexdigest() == digest
+    (OUT / 'feature config.json').write_text(
+        json.dumps(contract, indent=2), encoding='utf-8')
+    pd.DataFrame(summary).to_csv(AUDIT / 'split summary.csv', index=False)
+    manifest = {'input_sha256': digest, 'random_state': 42, 'test_size': .2,
+                'stratify': 'fatal', 'train_test_overlap': 0,
+                'all_collisions_accounted_for': True, 'repeatability_verified': True,
+                'source_unchanged': True, 'summary': summary,
+                'file_sha256': {name: hashlib.sha256((OUT / name).read_bytes()).hexdigest()
+                                for name in ['train.parquet', 'test.parquet',
+                                             'train case ids.csv', 'test case ids.csv',
+                                             'feature config.json']}}
+    (AUDIT / 'split manifest.json').write_text(json.dumps(manifest, indent=2),
+                                             encoding='utf-8')
+    (AUDIT / 'README.md').write_text(
+        '# 第6步：固定训练集与测试集\n\n'
+        '以事故为单位，按 fatal 分层，80%训练、20%测试，随机种子42。\n\n'
+        '数据位于 data/processed/splits。train.parquet、test.parquet 含事故编号、'
+        '10个预测字段和fatal；建模时必须按 feature config.json 的 features 选列，'
+        '不能将C_CASE或fatal放入X。事故编号另存为CSV，读取时使用字符串类型。\n\n'
+        '未训练模型、未拟合编码器、未调参。第5步曾对全数据进行描述性汇总，'
+        '因此测试集不是此前从未查看过的数据；从此刻起不得根据测试集选择模型、'
+        '阈值或特征。所有预处理须在训练折内部拟合。\n\n'
+        '严重程度标签的官方字典确认仍待补核。若改变标签、样本或主表，应明确建立'
+        '新版本划分，不应静默覆盖现有划分。\n', encoding='utf-8')
+    print(pd.DataFrame(summary).to_string(index=False))
+    print('Verified disjoint IDs, complete coverage, reproducibility and unchanged source.')
+
+
+if __name__ == '__main__':
+    main()
