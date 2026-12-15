@@ -21,20 +21,6 @@ Classification metrics use the threshold fixed at 0.5. Average precision (AP) me
 
 The processing benchmark covered 1x, 5x, 10x and 20x workloads, with one warm-up and five measured repetitions per framework and size. All 72 runs produced matching grouped results. DuckDB had the lowest median processing time at every tested size on this computer.
 
-## Project structure
-
-| Directory | Contents |
-| --- | --- |
-| `data/raw` | Unmodified source CSV, renamed to `2019 dataset en.csv` |
-| `data/processed` | Collision-level table and fixed train/test split |
-| `data/benchmark` | Replicated CSVs used only for performance experiments |
-| `src` | Data audit, preparation, modelling, evaluation and benchmark scripts |
-| `results/tables` | Audits, descriptive tables, validation and test metrics |
-| `results/figures` | Descriptive and model-evaluation figures |
-| `results/models` | Saved preprocessing/model pipelines and training metadata |
-| `results/benchmarks` | Timing, throughput, memory, environment records and charts |
-| `report` | Reports, presentation and submission package |
-
 ## Environment
 
 The analytical runs used Python 3.14.3, scikit-learn 1.10.0, Pandas 3.1.2, DuckDB 2.0.1, PySpark 4.3.0 and Java 17.0.21.1. Installed Python dependencies are recorded in `requirements.txt`. Java is installed separately.
