@@ -2,14 +2,6 @@
 
 This project examines fatal versus non-fatal injury collisions in the supplied 2019 National Collision Database (NCDB) file. A separate experiment compares equivalent CSV processing tasks in Pandas, DuckDB and local PySpark.
 
-## Main outputs
-
-- `report/Canadian Collision Final Report.docx`: English technical report.
-- `report/Canadian Collision Final Report.pdf`: PDF copy of the report.
-- `report/Canadian Collision Final Presentation.pptx`: ten-slide presentation with editable charts, Chinese presenter notes and evidence references.
-- `report/Canadian Collision Final Report CN.docx` and its PDF copy: Chinese report.
-- `report/Canadian Collision Submission Package.zip`: selected code, saved models, processed data and results. It excludes the raw CSV and large replicated workloads.
-
 ## Results
 
 The original 272,301 records were consolidated into 105,782 distinct collisions, including 1,623 fatal collisions under the current label mapping. The fixed test set contains 21,157 collisions, including 325 fatal cases.
